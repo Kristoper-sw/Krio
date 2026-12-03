@@ -4026,7 +4026,17 @@ final class NotchService: ObservableObject {
             }
             let click = clicks.contains(NSEvent.EventTypeMask(rawValue: 1 << event.type.rawValue))
             let islandWindow = self.ownsWindow(event.window)
-            if click, islandWindow { self.clickedSinceOpening = true }
+            if click, islandWindow {
+                // The window keeps a margin around the black frame for the
+                // floating buttons. A click in that margin is not the frame
+                // and not a button, so it closes the island.
+                let point = event.window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
+                if event.window === self.panel, self.windowHost?.contains(point) != true {
+                    self.clickedElsewhere()
+                } else {
+                    self.clickedSinceOpening = true
+                }
+            }
             if click, !islandWindow { self.clickedElsewhere() }
             return event
         }) { eventMonitors.append(token) }
