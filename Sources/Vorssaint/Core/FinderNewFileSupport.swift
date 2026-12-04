@@ -246,9 +246,9 @@ struct FinderNewFileRequest: Codable, Equatable {
 
     static var scheme: String {
         #if VORSSAINT_DEVELOPMENT
-        return "vorssaint-dev-new-file"
+        return "krio-dev-new-file"
         #else
-        return "vorssaint-new-file"
+        return "krio-new-file"
         #endif
     }
 
@@ -313,9 +313,9 @@ enum FinderNewFileExtensionElection {
 enum FinderNewFileExchange {
     private static var menuDomain: CFString {
         #if VORSSAINT_DEVELOPMENT
-        return "com.vorssaint.utils.dev.finder-new-file-menu" as CFString
+        return "com.krio.app.dev.finder-new-file-menu" as CFString
         #else
-        return "com.vorssaint.utils.finder-new-file-menu" as CFString
+        return "com.krio.app.finder-new-file-menu" as CFString
         #endif
     }
 

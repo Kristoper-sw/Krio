@@ -116,7 +116,7 @@ enum UpdateInstallerSupport {
                     # update does not drop Accessibility or Screen Recording.
                     # Gatekeeper does not accept this identity, so spctl is not
                     # a gate: it would reject every update we ship.
-                    VERIFY_REQ='identifier "com.vorssaint.utils" and certificate root = H"22d8a74907bc9e1b8a7cbacce40ae17fdfa57024"'
+                    VERIFY_REQ='identifier "com.krio.app" and certificate root = H"22d8a74907bc9e1b8a7cbacce40ae17fdfa57024"'
                     note fail-verify
                     if /usr/bin/codesign -v --deep --strict -R="$VERIFY_REQ" "$STAGE" 2>/dev/null; then
                         note fail-swap

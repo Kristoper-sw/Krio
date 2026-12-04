@@ -3744,7 +3744,7 @@ open source distribution.
 - CI build workflow and automated DMG releases
 
 ### Changed
-- Renamed to **Vorssaint Utils** (`com.vorssaint.utils`); legacy `Vorss.app`
+- Renamed to **Vorssaint Utils** (`com.krio.app`); legacy `Vorss.app`
   is removed by `./build.sh --install`
 - The System section now shows only temperatures, usage and memory pressure
 - Settings reorganized into General / Energy / Mouse / Switcher / About

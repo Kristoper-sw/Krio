@@ -52,7 +52,7 @@ jobs:
       - name: Verify the stable release signature
         run: |
           set -euo pipefail
-          REQUIREMENT='identifier "com.vorssaint.utils" and certificate root = H"22d8a74907bc9e1b8a7cbacce40ae17fdfa57024"'
+          REQUIREMENT='identifier "com.krio.app" and certificate root = H"22d8a74907bc9e1b8a7cbacce40ae17fdfa57024"'
           codesign --verify --deep --strict -R="$REQUIREMENT" "build/stage/Krio.app"
 
       - name: Selftest

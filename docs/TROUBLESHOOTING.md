@@ -2,7 +2,7 @@
 
 A quick guide to the snags people hit most. If none of it helps, jump to [reporting a useful bug](#reporting-a-useful-bug) at the end.
 
-The permission and uninstall commands below all point at Vorssaint's bundle identifier, `com.vorssaint.utils`.
+The permission and uninstall commands below all point at Vorssaint's bundle identifier, `com.krio.app`.
 
 ## The app will not open
 
@@ -117,18 +117,18 @@ To wipe Vorssaint's granted permissions and let macOS ask again from scratch, pi
 - **From Terminal.** Reset all of Vorssaint's privacy permissions at once.
 
   ```sh
-  tccutil reset All com.vorssaint.utils
+  tccutil reset All com.krio.app
   ```
 
   Or reset a single kind, for example.
 
   ```sh
-  tccutil reset Accessibility com.vorssaint.utils
-  tccutil reset ScreenCapture com.vorssaint.utils
+  tccutil reset Accessibility com.krio.app
+  tccutil reset ScreenCapture com.krio.app
   ```
 
   A self-built Developer variant has its own grants under
-  `com.vorssaint.utils.dev`. Resetting is the way out when System Settings
+  `com.krio.app.dev`. Resetting is the way out when System Settings
   shows the permission as granted but the app disagrees — that happens when a
   grant was given to an earlier ad-hoc build whose signature no longer matches.
 
@@ -143,7 +143,7 @@ The bundled script takes out everything Vorssaint added, the app itself, its pre
 Run it from a clone of the repository, or download the single script from the repo. Would you rather do it by hand? Quit Vorssaint, drag it from Applications to the Trash, then clear its permissions.
 
 ```sh
-tccutil reset All com.vorssaint.utils
+tccutil reset All com.krio.app
 ```
 
 ## Reporting a useful bug
