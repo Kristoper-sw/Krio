@@ -424,6 +424,10 @@ extension AppFeature {
              .uninstaller, .homebrew, .appUpdates, .mixer, .cameraPreview,
              .micMute, .musicBlock, .notchWatch:
             return []
+        case .switcher:
+            // The recommended setup uses icons, not other apps' windows.
+            // Screen recording is asked when previews are turned on.
+            return [.accessibility]
         default:
             return permissions.filter { $0 == .accessibility || $0 == .screenRecording }
         }

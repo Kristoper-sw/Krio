@@ -737,6 +737,18 @@ enum FeatureCatalogTests {
         suite.expect(AppFeature.screenshot.permissions == [.screenRecording]
                 && AppFeature.screenshot.onboardingPermissions == [.screenRecording],
                "screenshots only need the screen recording grant")
+        suite.expect(AppFeature.switcher.onboardingPermissions == [.accessibility]
+                && AppFeature.switcher.permissions.contains(.screenRecording),
+               "setup does not ask the icon switcher for screen recording; previews still can")
+        let permissionsSource = (try? String(
+            contentsOfFile: "Sources/Vorssaint/Core/Permissions.swift", encoding: .utf8)) ?? ""
+        suite.expect(permissionsSource.contains("SCShareableContent.excludingDesktopWindows")
+                && permissionsSource.contains("registerFilesAndFolders")
+                && permissionsSource.contains("registerAutomation")
+                && permissionsSource.contains("registerAudioCapture")
+                && permissionsSource.contains("registerAppManagement")
+                && permissionsSource.contains("registerFullDiskAccess"),
+               "opening a privacy list asks first, so a new install is already on that list")
         suite.expect(AppFeature.screenRecorder.onboardingPermissions
                 == [.screenRecording, .accessibility],
                "the recorder choice explains both permissions it needs")

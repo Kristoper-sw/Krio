@@ -173,7 +173,7 @@ private struct WelcomeStep: View {
                 // would overflow, and several names are in their own script.
                 .pickerStyle(.menu)
 
-                featureRow(icon: "bolt.fill",
+                featureRow(icon: "camera.viewfinder",
                            title: l10n.s.obWelcomeBullet1Title,
                            text: l10n.s.obWelcomeBullet1Body)
                 featureRow(icon: "gauge.with.dots.needle.50percent",

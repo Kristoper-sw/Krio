@@ -5,13 +5,16 @@ import AppKit
 import ApplicationServices
 import AVFoundation
 import Combine
+import CoreAudio
+import CoreAudioTapCompat
 import CoreGraphics
 import EventKit
+import ScreenCaptureKit
 import UserNotifications
 
 /// Central place to check, request and watch the TCC permissions the app uses.
-/// Accessibility powers the scroll inverter and the switcher's event tap;
-/// Screen Recording powers window titles and thumbnails in the switcher.
+/// A privacy list only shows apps that have already asked, so every trip to
+/// System Settings asks first and opens the page after that request is recorded.
 final class Permissions: ObservableObject {
     static let shared = Permissions()
 
@@ -53,6 +56,7 @@ final class Permissions: ObservableObject {
         case granted, denied, undetermined, unknown
     }
 
+    private var revealGeneration = 0
     private var activePermissionTimer: Timer?
     private var activationObserver: NSObjectProtocol?
     private var defaultsObserver: NSObjectProtocol?
@@ -252,20 +256,21 @@ final class Permissions: ObservableObject {
     /// Shows the system Accessibility prompt (once per TCC reset) and floats
     /// the little guide card for the System Settings round trip.
     func requestAccessibility() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        AXIsProcessTrustedWithOptions(options)
+        registerAccessibility()
         refreshActivePermissions()
-        if !accessibility {
+        if !AXIsProcessTrusted() {
             PermissionGuideOverlay.shared.show(for: .accessibility)
         }
     }
 
-    /// Shows the system Screen Recording prompt (once per TCC reset) and
-    /// floats the guide card, like the Accessibility path.
+    /// Asks Screen Recording in the way the system list actually records, and
+    /// floats the guide card. `CGRequestScreenCaptureAccess` alone does not
+    /// put a new install on that list.
     func requestScreenRecording() {
-        CGRequestScreenCaptureAccess()
-        refreshActivePermissions()
-        if !screenRecording {
+        registerScreenRecording { [weak self] in
+            self?.refreshActivePermissions()
+        }
+        if !CGPreflightScreenCaptureAccess() {
             PermissionGuideOverlay.shared.show(for: .screenRecording)
         }
     }
@@ -296,34 +301,38 @@ final class Permissions: ObservableObject {
     }
 
     func openAccessibilitySettings() {
-        open(pane: "Privacy_Accessibility")
+        reveal(pane: "Privacy_Accessibility") { done in
+            self.registerAccessibility()
+            done()
+        }
     }
 
     func openScreenRecordingSettings() {
-        open(pane: "Privacy_ScreenCapture")
+        reveal(pane: "Privacy_ScreenCapture") { done in
+            self.registerScreenRecording(done)
+        }
     }
 
     func openFullDiskAccessSettings() {
-        open(pane: "Privacy_AllFiles")
+        reveal(pane: "Privacy_AllFiles", register: registerFullDiskAccess)
     }
 
     func openFilesAndFoldersSettings() {
-        open(pane: "Privacy_FilesAndFolders")
+        reveal(pane: "Privacy_FilesAndFolders", register: registerFilesAndFolders)
     }
 
-    /// Full Disk Access has no prompt API, and an app only shows up (toggled
-    /// off) in its System Settings list once it has attempted to read a
-    /// protected location. Touch likely protected paths to register the app,
-    /// then open the pane after a short delay so tccd has recorded the denial
-    /// before System Settings reads the list. If it still does not appear, the
-    /// user can add the app with the list's "+" button.
+    /// Full Disk Access has no prompt. Touching a protected location is what
+    /// makes this app show up, toggled off. If it still does not appear, the
+    /// list's "+" button can add it.
     func requestFullDiskAccess() {
+        openFullDiskAccessSettings()
+    }
+
+    /// Touching a protected location is what makes this app show up, toggled off.
+    private func registerFullDiskAccess(_ done: @escaping () -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             let home = NSHomeDirectory()
             let fm = FileManager.default
-            // The TCC database is the classic trigger when present. Some macOS
-            // versions omit it, so the protected directories below are the
-            // fallback registration attempts.
             let tccDB = (home as NSString)
                 .appendingPathComponent("Library/Application Support/com.apple.TCC/TCC.db")
             _ = try? Data(contentsOf: URL(fileURLWithPath: tccDB), options: .mappedIfSafe)
@@ -331,22 +340,37 @@ final class Permissions: ObservableObject {
                 _ = try? handle.read(upToCount: 1)
                 try? handle.close()
             }
-            // Protected locations, harmless when absent. The TCC directory is
-            // useful for registration but is not part of the access probe.
             let dirs = (["Library/Application Support/com.apple.TCC"] + Self.fdaGatedDirectories)
                 .map { (home as NSString).appendingPathComponent($0) }
             for path in dirs { _ = try? fm.contentsOfDirectory(atPath: path) }
+            DispatchQueue.main.async(execute: done)
+        }
+    }
 
-            // Let tccd persist the denial before the pane loads its list.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
-                self.openFullDiskAccessSettings()
+    /// Listing the protected home folders is the request the Files & Folders
+    /// list records. The folders are not modified.
+    private func registerFilesAndFolders(_ done: @escaping () -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let home = FileManager.default.homeDirectoryForCurrentUser
+            for name in ["Desktop", "Documents", "Downloads"] {
+                _ = try? FileManager.default.contentsOfDirectory(
+                    at: home.appendingPathComponent(name),
+                    includingPropertiesForKeys: nil)
             }
+            DispatchQueue.main.async(execute: done)
         }
     }
 
     /// Reading calendar events requires full access even though the app never writes them.
     func requestCalendar() {
-        guard !requestingCalendar else { return }
+        requestCalendarAccess(then: nil)
+    }
+
+    private func requestCalendarAccess(then completion: (() -> Void)?) {
+        guard !requestingCalendar else {
+            completion?()
+            return
+        }
         requestingCalendar = true
         calendarRequestFailed = false
         let store = EKEventStore()
@@ -358,12 +382,20 @@ final class Permissions: ObservableObject {
                 let status = EKEventStore.authorizationStatus(for: .event)
                 self?.calendarRequestFailed = NotchCalendarSupport.requestFailed(status: status, hasError: error != nil)
                 self?.calendarAccess = status
+                completion?()
             }
         }
     }
 
     func openCalendarSettings() {
-        open(pane: "Privacy_Calendars")
+        reveal(pane: "Privacy_Calendars") { done in
+            let status = EKEventStore.authorizationStatus(for: .event)
+            guard status == .notDetermined || status == .writeOnly else {
+                done()
+                return
+            }
+            self.requestCalendarAccess(then: done)
+        }
     }
 
     func requestCamera() {
@@ -382,40 +414,139 @@ final class Permissions: ObservableObject {
     }
 
     func openCameraSettings() {
-        open(pane: "Privacy_Camera")
+        reveal(pane: "Privacy_Camera") { done in
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.refresh()
+                    done()
+                }
+            }
+        }
     }
 
     func openMicrophoneSettings() {
-        open(pane: "Privacy_Microphone")
+        reveal(pane: "Privacy_Microphone") { done in
+            self.requestMicrophone { _ in done() }
+        }
     }
 
     func openNotificationSettings() {
         let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!
-        NSWorkspace.shared.open(url)
+        reveal(url: url) { done in
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] _, _ in
+                DispatchQueue.main.async {
+                    self?.refresh()
+                    done()
+                }
+            }
+        }
     }
 
     func openAutomationSettings() {
-        open(pane: "Privacy_Automation")
+        reveal(pane: "Privacy_Automation", register: registerAutomation)
     }
 
     func openAudioCaptureSettings() {
-        open(pane: "Privacy_AudioCapture")
+        reveal(pane: "Privacy_AudioCapture", register: registerAudioCapture)
     }
 
     func openAppManagementSettings() {
         let pane = URL(string:
             "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AppBundles")!
-        if NSWorkspace.shared.open(pane) { return }
-
-        // A general Privacy & Security page is still useful if a future macOS
-        // version stops accepting the pane identifier.
         let fallback = URL(string: "x-apple.systempreferences:com.apple.preference.security")!
-        NSWorkspace.shared.open(fallback)
+        reveal(url: pane, fallback: fallback, register: registerAppManagement)
     }
 
-    private func open(pane: String) {
+    /// The system list only shows apps that have already asked. A second call
+    /// while one is in flight replaces it, so a prompt followed by "Open
+    /// System Settings" still opens the page once.
+    private func reveal(pane: String, register: (@escaping () -> Void) -> Void) {
         let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!
-        NSWorkspace.shared.open(url)
+        reveal(url: url, register: register)
+    }
+
+    private func reveal(url: URL, fallback: URL? = nil, register: (@escaping () -> Void) -> Void) {
+        revealGeneration += 1
+        let generation = revealGeneration
+        register { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                guard let self, self.revealGeneration == generation else { return }
+                if NSWorkspace.shared.open(url) { return }
+                if let fallback { NSWorkspace.shared.open(fallback) }
+            }
+        }
+    }
+
+    private func registerAccessibility() {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        AXIsProcessTrustedWithOptions(options)
+    }
+
+    /// Screen Capture Kit's content listing is what macOS records for the
+    /// Screen Recording list. The older request call stays, because some
+    /// systems still show its prompt, but it is not enough on its own.
+    private func registerScreenRecording(_ done: @escaping () -> Void) {
+        let finish = CompletionBox(done)
+        CGRequestScreenCaptureAccess()
+        Task {
+            _ = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            finish.call()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { finish.call() }
+    }
+
+    /// Asking Finder is enough to place this app in the Automation list.
+    /// Playback asks again for the player that is actually running.
+    private func registerAutomation(_ done: @escaping () -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            var descriptor = AEAddressDesc()
+            let bundleID = AutomationTarget.finder.rawValue
+            let created = bundleID.withCString { pointer in
+                AECreateDesc(typeApplicationBundleID, pointer, bundleID.utf8.count, &descriptor)
+            }
+            if created == noErr {
+                AEDeterminePermissionToAutomateTarget(&descriptor, typeWildCard, typeWildCard, true)
+                AEDisposeDesc(&descriptor)
+            }
+            DispatchQueue.main.async(execute: done)
+        }
+    }
+
+    /// Creating a private tap is the request the App Audio list records. The
+    /// tap is removed immediately, granted or not.
+    private func registerAudioCapture(_ done: @escaping () -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            if #available(macOS 14.4, *) {
+                var tap = AudioObjectID(0)
+                if createPrivateAudioTap(.stereoGlobalExcluding,
+                                         processes: [],
+                                         deviceUID: nil,
+                                         name: "Krio",
+                                         muteBehavior: .unmuted,
+                                         id: &tap) != nil,
+                   tap != 0 {
+                    AudioHardwareDestroyProcessTap(tap)
+                }
+            }
+            DispatchQueue.main.async(execute: done)
+        }
+    }
+
+    /// Removing a file that is not there still counts as an attempt to change
+    /// another app, which is what puts this app on the App Management list.
+    private func registerAppManagement(_ done: @escaping () -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let applications = URL(fileURLWithPath: "/Applications")
+            let apps = (try? FileManager.default.contentsOfDirectory(
+                at: applications, includingPropertiesForKeys: nil)) ?? []
+            if let other = apps.first(where: {
+                $0.pathExtension == "app" && $0.lastPathComponent != "Krio.app"
+            }) {
+                let missing = other.appendingPathComponent("Contents/.krio-permission-probe")
+                try? FileManager.default.removeItem(at: missing)
+            }
+            DispatchQueue.main.async(execute: done)
+        }
     }
 
     // MARK: - Automation (Apple Events)
@@ -444,6 +575,29 @@ final class Permissions: ObservableObject {
         case OSStatus(errAEEventNotPermitted): return .denied
         case OSStatus(errAEEventWouldRequireUserConsent): return .undetermined
         default: return .notDeterminable
+        }
+    }
+}
+
+/// Runs its body once, from whichever of the request callback and the timeout arrives first.
+private final class CompletionBox {
+    private var body: (() -> Void)?
+    private let lock = NSLock()
+
+    init(_ body: @escaping () -> Void) {
+        self.body = body
+    }
+
+    func call() {
+        lock.lock()
+        let action = body
+        body = nil
+        lock.unlock()
+        guard let action else { return }
+        if Thread.isMainThread {
+            action()
+        } else {
+            DispatchQueue.main.async(execute: action)
         }
     }
 }

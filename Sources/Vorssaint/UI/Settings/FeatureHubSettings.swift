@@ -1061,14 +1061,14 @@ private struct PermissionPortalRow: View {
 
     private var hasRequestFlow: Bool {
         switch permission {
-        case .accessibility, .screenRecording, .fullDiskAccess: return true
+        case .accessibility, .screenRecording, .fullDiskAccess, .filesAndFolders,
+             .automationFinder, .automationPlayback, .audioCapture, .appManagement:
+            return true
         case .notifications: return Permissions.shared.notifications == .undetermined
         case .calendar: return Permissions.shared.calendarAccess == .notDetermined
             || Permissions.shared.calendarAccess == .writeOnly
         case .camera: return Permissions.shared.camera == .undetermined
         case .microphone: return Permissions.shared.microphone == .undetermined
-        case .filesAndFolders, .automationFinder, .automationPlayback, .audioCapture,
-             .appManagement: return false
         }
     }
 
@@ -1077,6 +1077,10 @@ private struct PermissionPortalRow: View {
         case .accessibility: Permissions.shared.requestAccessibility()
         case .screenRecording: Permissions.shared.requestScreenRecording()
         case .fullDiskAccess: Permissions.shared.requestFullDiskAccess()
+        case .filesAndFolders: Permissions.shared.openFilesAndFoldersSettings()
+        case .automationFinder, .automationPlayback: Permissions.shared.openAutomationSettings()
+        case .audioCapture: Permissions.shared.openAudioCaptureSettings()
+        case .appManagement: Permissions.shared.openAppManagementSettings()
         case .notifications:
             Notifier.requestPermission()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
@@ -1085,9 +1089,6 @@ private struct PermissionPortalRow: View {
         case .calendar: Permissions.shared.requestCalendar()
         case .camera: Permissions.shared.requestCamera()
         case .microphone: Permissions.shared.requestMicrophone()
-        case .filesAndFolders, .automationFinder, .automationPlayback, .audioCapture,
-             .appManagement:
-            break
         }
     }
 
