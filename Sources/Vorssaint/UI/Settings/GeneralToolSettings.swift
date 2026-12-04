@@ -119,7 +119,7 @@ private struct MenuBarIconSymbolRow: View {
         }
     }
 
-    /// The bundled mark even while a symbol replaces it in the menu bar.
+    /// The default mark, even while another symbol replaces it in the menu bar.
     private var vorssaintMark: some View {
         Group {
             if let mark = BlackHoleGlyph.mark(symbolName: "") {

@@ -4,8 +4,7 @@
 // Generates all icon assets:
 // - the app iconset and .icns from the exported Default rendition of the
 //   adaptive source (Resources/Brand/AppIcon-Default.png)
-// - the menu bar template glyph and BrandMark from the wordmark master
-//   (Resources/Brand/logo.png)
+// - the menu bar glyph and BrandMark from the rainbow symbol
 // AppIcon-Default.png is a hand-exported twin of Resources/Brand/AppIcon.icon;
 // re-export it whenever the Icon Composer project changes. The build cannot read
 // .icon bundles directly: actool exists only inside full Xcode 26, and the
@@ -73,6 +72,22 @@ func bitmapCanvas(_ px: Int, _ py: Int) -> NSBitmapImageRep? {
                      bytesPerRow: 0, bitsPerPixel: 0)
 }
 
+func rainbowSymbol(pointSize: CGFloat) -> NSImage? {
+    let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .semibold)
+        .applying(.preferringMonochrome())
+    let image = NSImage(systemSymbolName: "rainbow", accessibilityDescription: nil)?
+        .withSymbolConfiguration(config)
+    image?.isTemplate = true
+    return image
+}
+
+/// Draws the rainbow fitted into `target`.
+func drawRainbow(into target: CGRect) {
+    guard let symbol = rainbowSymbol(pointSize: max(target.width, target.height)) else { return }
+    symbol.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1,
+                respectFlipped: false, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+}
+
 /// Draws the trimmed mark fitted into `target`, preserving aspect ratio.
 func drawMark(into target: CGRect) {
     let scale = min(target.width / sourceRect.width, target.height / sourceRect.height)
@@ -138,8 +153,10 @@ func renderMenuBarIcon(scale: Int) -> Data? {
     // aspect ratio and centers, landing the mark at 24.6×12.5 pt. Coordinates
     // are bottom-up, so dropping it lowers y.
     let ink = menuBarGlyphHeight * CGFloat(scale)
-    let y = (CGFloat(height) - ink) / 2 - menuBarGlyphDrop * CGFloat(scale)
-    drawMark(into: CGRect(x: 0, y: y, width: CGFloat(width), height: ink))
+    let side = ink
+    let x = (CGFloat(width) - side) / 2
+    let y = (CGFloat(height) - side) / 2 - menuBarGlyphDrop * CGFloat(scale)
+    drawRainbow(into: CGRect(x: x, y: y, width: side, height: side))
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])
 }
@@ -192,14 +209,14 @@ for scale in [1, 2] {
     try data.write(to: URL(fileURLWithPath: "\(outDir)/../MenuBarIcon\(suffix).png"))
 }
 
-// Trimmed mark for in-app use (panel header, onboarding, About).
+// Rainbow for any surface that still reads the bundled mark.
 let markWidth = 640
-let markHeight = Int(CGFloat(markWidth) * sourceRect.height / sourceRect.width)
+let markHeight = 640
 if let rep = bitmapCanvas(markWidth, markHeight), let ctx = NSGraphicsContext(bitmapImageRep: rep) {
     rep.size = NSSize(width: markWidth, height: markHeight)
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = ctx
-    drawMark(into: CGRect(x: 0, y: 0, width: CGFloat(markWidth), height: CGFloat(markHeight)))
+    drawRainbow(into: CGRect(x: 0, y: 0, width: CGFloat(markWidth), height: CGFloat(markHeight)))
     NSGraphicsContext.restoreGraphicsState()
     if let data = rep.representation(using: .png, properties: [:]) {
         try data.write(to: URL(fileURLWithPath: "\(outDir)/../BrandMark.png"))

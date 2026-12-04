@@ -39,14 +39,34 @@ jobs:
             exit 1
           fi
 
+      - name: Set up signing
+        env:
+          REQUIRE_SIGNING: "1"
+          SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: ./Tools/ci-setup-signing.sh
+
       - name: Build
         run: ./build.sh
+
+      - name: Verify the stable release signature
+        run: |
+          set -euo pipefail
+          REQUIREMENT='identifier "com.vorssaint.utils" and certificate root = H"22d8a74907bc9e1b8a7cbacce40ae17fdfa57024"'
+          codesign --verify --deep --strict -R="$REQUIREMENT" "build/stage/Krio.app"
 
       - name: Selftest
         run: ./build/Vorssaint --selftest
 
       - name: Package DMG
         run: ./Tools/make-dmg.sh
+
+      - name: Verify the signed disk image
+        run: |
+          set -euo pipefail
+          DMG="$(ls dist/Krio-*.dmg | head -1)"
+          codesign --verify --strict \
+            -R='certificate root = H"22d8a74907bc9e1b8a7cbacce40ae17fdfa57024"' "$DMG"
 
       - name: Publish release
         env:

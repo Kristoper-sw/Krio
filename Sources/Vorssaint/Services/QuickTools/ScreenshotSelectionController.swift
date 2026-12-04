@@ -59,7 +59,6 @@ final class ScreenshotSelectionController {
     private var completion: ((Outcome) -> Void)?
     private var freeze: Bool
     private var includePointer: Bool
-    private let showLastRegion: Bool
     private var hideVorssaintWindows: Bool
     private let otherProtectedWindowIDs: () -> Set<CGWindowID>
     private let baseMode: Mode
@@ -188,7 +187,10 @@ final class ScreenshotSelectionController {
          screenCaptureOptions: ScreenCaptureSelectionOptions? = nil) {
         self.freeze = freeze
         self.includePointer = includePointer
-        self.showLastRegion = showLastRegion
+        // The dashed last-area outline is not drawn. It only advanced when a
+        // dragged region was confirmed, so the first box stayed on screen
+        // through later window picks and looked like part of the selection.
+        _ = showLastRegion
         self.hideVorssaintWindows = hideVorssaintWindows
         self.otherProtectedWindowIDs = protectedWindowIDs
         self.purpose = purpose
@@ -269,9 +271,6 @@ final class ScreenshotSelectionController {
                                                strings: strings,
                                                purpose: purpose,
                                                screenCaptureOptions: screenCaptureOptions)
-            if showLastRegion, let last = Self.lastRegion, last.displayID == displayID {
-                panel.overlayView.ghostRect = last.viewRect
-            }
             // Populate the retained backing store before a full-screen
             // opaque panel can expose its black background for one frame.
             panel.contentView?.layoutSubtreeIfNeeded()
@@ -620,6 +619,7 @@ final class ScreenshotSelectionController {
     // MARK: - Confirmations (called by the views)
 
     private func confirmSelectionWithKeyboard() {
+        if panelUnderMouse()?.overlayView.confirmRecordingDraftIfReady() == true { return }
         if isPickingColor {
             guard acceptsCaptureInput, !panels.contains(where: { $0.overlayView.isDragging }),
                   let panel = panelUnderMouse() else { return }
@@ -716,6 +716,7 @@ final class ScreenshotSelectionController {
                                    on panel: ScreenshotOverlayPanel) {
         guard acceptsCaptureInput, activeMode != .color else { return }
         markCapturePending()
+        Self.lastRegion = (panel.displayID, frame)
         if scrollingCaptureEnabled {
             finish(.scrollingRegion(region(fromView: frame, on: panel, windowID: windowID)))
             return
@@ -1066,6 +1067,7 @@ private final class ScreenshotOverlayView: NSView {
     private let screenCaptureOptions: ScreenCaptureSelectionOptions?
     private let guideHost: PassThroughHostingView<CaptureGuideView>
     private let fullScreenHost: PassThroughHostingView<FullScreenCaptureButton>
+    private let recordingConfirmHost: PassThroughHostingView<RecordingConfirmButton>
     private var notchCaptureControlsHeight: CGFloat?
     private var fullScreenControlHovered = false
     private var deferredNotchCaptureControlsHeight: CGFloat?
@@ -1074,6 +1076,18 @@ private final class ScreenshotOverlayView: NSView {
     private var dragOrigin: CGPoint?
     private var lastDragPoint: CGPoint = .zero
     private var selection: CGRect = .zero
+    /// A recording region stays on screen after the drag so it can be moved
+    /// or resized. Recording starts only from the confirm control or Return.
+    private var recordingDraft = false
+    /// Set when the draft came from a clicked window. A later move or resize
+    /// drops it, because the rectangle is no longer that window.
+    private var draftWindowID: CGWindowID?
+    private enum RecordingGesture {
+        case drawing
+        case moving
+        case resizing(ScreenshotSupport.Handle)
+    }
+    private var recordingGesture: RecordingGesture?
     private var hoverPoint: CGPoint = .zero
     private var pointerIsInside = false
     private var hoveredWindow: ScreenshotSupport.PickableWindow?
@@ -1147,6 +1161,12 @@ private final class ScreenshotOverlayView: NSView {
             screenCaptureOptions: screenCaptureOptions))
         host.passesThrough = screenCaptureOptions == nil
         guideHost = host
+        let confirm = PassThroughHostingView(interactiveRootView: RecordingConfirmButton(
+            recording: screenCaptureOptions?.selectedTool == .recording
+        ) { [weak panel] in
+            panel?.overlayView.confirmRecordingDraftIfReady()
+        })
+        recordingConfirmHost = confirm
         let hoverRelay = FullScreenControlHoverRelay()
         let fullScreen = PassThroughHostingView(interactiveRootView: FullScreenCaptureButton(
             action: { [weak controller, weak panel] in
@@ -1164,6 +1184,8 @@ private final class ScreenshotOverlayView: NSView {
         addTrackingArea(tracking)
         addSubview(guideHost)
         addSubview(fullScreenHost)
+        addSubview(recordingConfirmHost)
+        recordingConfirmHost.isHidden = true
         refreshGuideVisibility()
         refreshFullScreenControlVisibility()
     }
@@ -1177,11 +1199,74 @@ private final class ScreenshotOverlayView: NSView {
 
     /// The panels never activate the app, and AppKit only reads cursor rects
     /// for the active app, so the pointer is set on every pointer event: the
-    /// crosshair over the area to pick, the arrow over the clickable controls.
+    /// crosshair while aiming, a resize or move cursor on a finished box, and
+    /// the arrow over the clickable controls.
     private func refreshCursor(at point: CGPoint) {
         let overControl = pointerIsOverFullScreenControl(point)
             || (!guideHost.isHidden && !guideHost.passesThrough && guideHost.frame.contains(point))
-        (overControl ? NSCursor.arrow : NSCursor.crosshair).set()
+            || (!recordingConfirmHost.isHidden && recordingConfirmHost.frame.contains(point))
+        guard !overControl else {
+            NSCursor.arrow.set()
+            return
+        }
+        switch recordingGesture {
+        case .moving:
+            NSCursor.closedHand.set()
+            return
+        case .resizing(let handle):
+            cursor(for: handle).set()
+            return
+        case .drawing, nil:
+            break
+        }
+        if let cursor = adjustmentCursor(at: point) {
+            cursor.set()
+            return
+        }
+        NSCursor.crosshair.set()
+    }
+
+    /// The pointer over a finished box: open hand inside, the matching resize
+    /// cursor on an edge or corner.
+    private func adjustmentCursor(at point: CGPoint) -> NSCursor? {
+        guard recordingDraft, selection.width >= 2, selection.height >= 2 else { return nil }
+        if let handle = ScreenshotSupport.handle(at: point, rect: selection, tolerance: 12) {
+            return cursor(for: handle)
+        }
+        return selection.contains(point) ? .openHand : nil
+    }
+
+    private func cursor(for handle: ScreenshotSupport.Handle) -> NSCursor {
+        switch handle {
+        case .left, .right: return .resizeLeftRight
+        case .top, .bottom: return .resizeUpDown
+        case .topLeft, .bottomRight: return Self.nwseCursor
+        case .topRight, .bottomLeft: return Self.neswCursor
+        }
+    }
+
+    private static let nwseCursor = outlinedSymbolCursor("arrow.up.left.and.arrow.down.right")
+    private static let neswCursor = outlinedSymbolCursor("arrow.up.right.and.arrow.down.left")
+
+    private static func outlinedSymbolCursor(_ name: String) -> NSCursor {
+        let side: CGFloat = 24
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { _ in
+            func symbol(_ color: NSColor) -> NSImage? {
+                NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                    .withSymbolConfiguration(
+                        NSImage.SymbolConfiguration(pointSize: 14, weight: .bold)
+                            .applying(NSImage.SymbolConfiguration(paletteColors: [color])))
+            }
+            guard let white = symbol(.white), let black = symbol(.black) else { return false }
+            let bounds = NSRect(x: 3, y: 3, width: side - 6, height: side - 6)
+            for offset in [NSPoint(x: -1, y: 0), NSPoint(x: 1, y: 0),
+                           NSPoint(x: 0, y: -1), NSPoint(x: 0, y: 1)] {
+                white.draw(in: bounds.offsetBy(dx: offset.x, dy: offset.y))
+            }
+            black.draw(in: bounds)
+            return true
+        }
+        return NSCursor(image: image, hotSpot: NSPoint(x: side / 2, y: side / 2))
     }
 
     override func layout() {
@@ -1206,6 +1291,7 @@ private final class ScreenshotOverlayView: NSView {
                                       y: topInset,
                                       width: fullScreenWidth,
                                       height: fullScreenHeight)
+        placeRecordingConfirm()
     }
 
     /// An explicit location covers pointer warps, whose new position may not
@@ -1269,6 +1355,7 @@ private final class ScreenshotOverlayView: NSView {
     func captureToolDidChange() {
         dragOrigin = nil
         selection = .zero
+        clearRecordingDraft()
         hoveredWindow = nil
         refreshGuideVisibility()
         refreshCaptureGuide()
@@ -1337,6 +1424,32 @@ private final class ScreenshotOverlayView: NSView {
         let point = convert(event.locationInWindow, from: nil)
         pointerIsInside = true
         hoverPoint = point
+        if holdsSelectionConfirmation, recordingDraft, selection.width >= 2, selection.height >= 2,
+           !recordingConfirmHost.isHidden, recordingConfirmHost.frame.contains(point) {
+            return
+        }
+        if holdsSelectionConfirmation, recordingDraft, selection.width >= 2, selection.height >= 2 {
+            if let handle = ScreenshotSupport.handle(at: point, rect: selection, tolerance: 12) {
+                recordingGesture = .resizing(handle)
+                draftWindowID = nil
+                dragOrigin = point
+                lastDragPoint = point
+                controller?.setSelectionInProgress(true)
+                needsDisplay = true
+                refreshCursor(at: point)
+                return
+            }
+            if selection.contains(point) {
+                recordingGesture = .moving
+                dragOrigin = point
+                lastDragPoint = point
+                controller?.setSelectionInProgress(true)
+                refreshCursor(at: point)
+                return
+            }
+        }
+        recordingGesture = holdsSelectionConfirmation ? .drawing : nil
+        clearRecordingDraft()
         dragOrigin = point
         controller?.setSelectionInProgress(true)
         lastDragPoint = point
@@ -1350,8 +1463,27 @@ private final class ScreenshotOverlayView: NSView {
         let point = convert(event.locationInWindow, from: nil)
         pointerIsInside = true
         hoverPoint = point
+        refreshCursor(at: point)
         if controller.isPickingColor {
             lastDragPoint = point
+            needsDisplay = true
+            return
+        }
+        if case .moving = recordingGesture {
+            let delta = CGPoint(x: point.x - lastDragPoint.x, y: point.y - lastDragPoint.y)
+            draftWindowID = nil
+            selection = ScreenshotSupport.movedRect(selection, by: delta, within: bounds)
+            lastDragPoint = point
+            placeRecordingConfirm()
+            needsDisplay = true
+            return
+        }
+        if case .resizing(let handle) = recordingGesture {
+            selection = ScreenshotSupport.clamp(
+                ScreenshotSupport.resizedRect(selection, dragging: handle, to: point),
+                to: bounds)
+            lastDragPoint = point
+            placeRecordingConfirm()
             needsDisplay = true
             return
         }
@@ -1379,6 +1511,17 @@ private final class ScreenshotOverlayView: NSView {
         guard let origin = dragOrigin else { return }
         dragOrigin = nil
         controller.spaceIsDown = false
+        let gesture = recordingGesture
+        recordingGesture = nil
+
+        if keepsRecordingDraft(after: gesture) {
+            recordingDraft = selection.width >= 2 && selection.height >= 2
+            controller.setSelectionInProgress(false)
+            placeRecordingConfirm()
+            needsDisplay = true
+            refreshCursor(at: point)
+            return
+        }
 
         if controller.isPickingColor {
             selection = .zero
@@ -1388,6 +1531,22 @@ private final class ScreenshotOverlayView: NSView {
 
         let clicked = ScreenshotSupport.isClick(from: origin, to: point)
         if clicked {
+            if holdsSelectionConfirmation, controller.acceptsWindowClick,
+               let target = ScreenshotSupport.window(at: point, in: windows) {
+                selection = target.frame
+                recordingDraft = true
+                draftWindowID = target.windowID
+                controller.setSelectionInProgress(false)
+                placeRecordingConfirm()
+                needsDisplay = true
+                refreshCursor(at: point)
+                return
+            }
+            if holdsSelectionConfirmation {
+                controller.setSelectionInProgress(false)
+                needsDisplay = true
+                return
+            }
             if controller.acceptsWindowClick,
                let target = ScreenshotSupport.window(at: point, in: windows) {
                 controller.confirmWindow(target.windowID, frame: target.frame, on: panel)
@@ -1401,6 +1560,15 @@ private final class ScreenshotOverlayView: NSView {
             selection = .zero
             controller.setSelectionInProgress(false)
             needsDisplay = true
+            return
+        }
+        if holdsSelectionConfirmation {
+            recordingDraft = true
+            draftWindowID = nil
+            controller.setSelectionInProgress(false)
+            placeRecordingConfirm()
+            needsDisplay = true
+            refreshCursor(at: point)
             return
         }
         controller.confirmRegion(selection, on: panel)
@@ -1495,8 +1663,13 @@ private final class ScreenshotOverlayView: NSView {
         let notchChooser = screenCaptureOptions?.controlsInNotch == true
         let dimAlpha = ScreenshotSupport.selectionDimAlpha(notchControls: notchChooser,
                                                           isFrozen: frozenImage != nil, isDragging: isDragging)
-        context.setFillColor(CGColor(gray: 0, alpha: dimAlpha))
-        if selection.width > 0, selection.height > 0 {
+        let hasSelection = selection.width > 0 && selection.height > 0
+        // A finished or in-progress box needs the outside visibly gray, including
+        // when the chooser lives in the notch and would otherwise leave the
+        // desktop undimmed once the drag ends.
+        let outsideAlpha = hasSelection ? max(dimAlpha, 0.5) : dimAlpha
+        context.setFillColor(CGColor(gray: 0, alpha: outsideAlpha))
+        if hasSelection {
             context.beginPath()
             context.addRect(bounds)
             context.addPath(CGPath(roundedRect: selection,
@@ -1556,10 +1729,113 @@ private final class ScreenshotOverlayView: NSView {
         context.setLineWidth(1)
         context.strokePath()
 
+        if recordingDraft {
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            for handle in ScreenshotSupport.Handle.allCases {
+                let center = handle.position(in: selection)
+                context.fillEllipse(in: CGRect(x: center.x - 4, y: center.y - 4, width: 8, height: 8))
+            }
+        }
+
         let pixelWidth = Int((selection.width * pixelScale).rounded())
         let pixelHeight = Int((selection.height * pixelScale).rounded())
-        drawBadge("\(pixelWidth) × \(pixelHeight)",
-                  near: CGPoint(x: selection.midX, y: selection.maxY + 10))
+        drawBadge("\(pixelWidth) × \(pixelHeight)", in: resolutionBadgeRect(for: "\(pixelWidth) × \(pixelHeight)"))
+    }
+
+    /// The size sits above the box. The confirm button sits below it, so the
+    /// two no longer share the same strip. If one side is off-screen, the
+    /// size moves to a corner that does not cover the button.
+    private func resolutionBadgeRect(for text: String) -> CGRect {
+        let size = text.size(withAttributes: Self.badgeAttributes)
+        let badge = CGSize(width: size.width + 14, height: size.height + 6)
+        let button = recordingConfirmHost.isHidden ? CGRect.null : recordingConfirmHost.frame
+        func placed(_ origin: CGPoint) -> CGRect {
+            var rect = CGRect(origin: origin, size: badge)
+            rect.origin.x = max(6, min(rect.origin.x, bounds.maxX - rect.width - 6))
+            rect.origin.y = max(6, min(rect.origin.y, bounds.maxY - rect.height - 6))
+            return rect
+        }
+        let candidates = [
+            CGPoint(x: selection.midX - badge.width / 2, y: selection.minY - badge.height - 8),
+            CGPoint(x: selection.minX + 8, y: selection.minY + 8),
+            CGPoint(x: selection.maxX - badge.width - 8, y: selection.maxY - badge.height - 8),
+            CGPoint(x: selection.midX - badge.width / 2, y: selection.maxY + 8),
+        ]
+        for origin in candidates {
+            let rect = placed(origin)
+            if button.isNull || !rect.intersects(button.insetBy(dx: -6, dy: -6)) {
+                return rect
+            }
+        }
+        return placed(candidates[1])
+    }
+
+    /// A finished box stays on screen until the person confirms it. Recording
+    /// then starts; a screenshot (including a scrolling region) is taken.
+    private var holdsSelectionConfirmation: Bool {
+        switch screenCaptureOptions?.selectedTool {
+        case .recording, .screenshot, .scrolling: return true
+        case .text, .color, nil: return false
+        }
+    }
+
+    private func keepsRecordingDraft(after gesture: RecordingGesture?) -> Bool {
+        switch gesture {
+        case .moving, .resizing: return true
+        case .drawing, nil: return false
+        }
+    }
+
+    private func clearRecordingDraft() {
+        recordingDraft = false
+        draftWindowID = nil
+        recordingGesture = nil
+        recordingConfirmHost.isHidden = true
+    }
+
+    /// Starts the recording from the region the person has finished adjusting.
+    @discardableResult
+    func confirmRecordingDraftIfReady() -> Bool {
+        guard recordingDraft, let controller, let panel,
+              selection.width >= 2, selection.height >= 2 else { return false }
+        let windowID = draftWindowID
+        let frame = selection
+        clearRecordingDraft()
+        if let windowID {
+            controller.confirmWindow(windowID, frame: frame, on: panel)
+        } else {
+            controller.confirmRegion(frame, on: panel)
+        }
+        return true
+    }
+
+    private func placeRecordingConfirm() {
+        guard recordingDraft, selection.width >= 2, selection.height >= 2 else {
+            recordingConfirmHost.isHidden = true
+            return
+        }
+        recordingConfirmHost.rootView = RecordingConfirmButton(
+            recording: screenCaptureOptions?.selectedTool == .recording
+        ) { [weak panel] in
+            panel?.overlayView.confirmRecordingDraftIfReady()
+        }
+        recordingConfirmHost.isHidden = false
+        let fitting = recordingConfirmHost.fittingSize
+        let width = min(max(fitting.width, 128), max(1, bounds.width - 16))
+        let height = max(fitting.height, 34)
+        let gap: CGFloat = 10
+        let below = selection.maxY + gap
+        let above = selection.minY - height - gap
+        let y: CGFloat
+        if below + height <= bounds.maxY - 8 {
+            y = below
+        } else if above >= 8 {
+            y = above
+        } else {
+            y = min(max(8, selection.maxY - height - 8), max(8, bounds.maxY - height - 8))
+        }
+        let x = min(max(8, selection.midX - width / 2), max(8, bounds.maxX - width - 8))
+        recordingConfirmHost.frame = CGRect(x: x, y: y, width: width, height: height)
     }
 
     private func drawWindowHighlight(_ context: CGContext, rect: CGRect) {
@@ -1802,22 +2078,16 @@ private final class ScreenshotOverlayView: NSView {
 
     // MARK: Text chrome
 
-    private func drawBadge(_ text: String, near point: CGPoint) {
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold),
-            .foregroundColor: NSColor.white,
-        ]
-        let size = text.size(withAttributes: attributes)
-        var rect = CGRect(x: point.x - size.width / 2 - 7,
-                          y: point.y - 3,
-                          width: size.width + 14,
-                          height: size.height + 6)
-        rect.origin.x = max(6, min(rect.origin.x, bounds.maxX - rect.width - 6))
-        rect.origin.y = max(6, min(rect.origin.y, bounds.maxY - rect.height - 6))
+    private static let badgeAttributes: [NSAttributedString.Key: Any] = [
+        .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold),
+        .foregroundColor: NSColor.white,
+    ]
+
+    private func drawBadge(_ text: String, in rect: CGRect) {
         let path = NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5)
         NSColor(white: 0, alpha: 0.72).setFill()
         path.fill()
-        text.draw(at: CGPoint(x: rect.minX + 7, y: rect.minY + 3), withAttributes: attributes)
+        text.draw(at: CGPoint(x: rect.minX + 7, y: rect.minY + 3), withAttributes: Self.badgeAttributes)
     }
 
 }
@@ -1851,6 +2121,33 @@ private final class PassThroughHostingView<Content: View>: NSHostingView<Content
     }
     override func hitTest(_ point: NSPoint) -> NSView? {
         passesThrough ? nil : super.hitTest(point)
+    }
+}
+
+private struct RecordingConfirmButton: View {
+    let recording: Bool
+    let action: () -> Void
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let title = recording
+            ? FeatureStrings.recorder(l10n.language).startButton
+            : FeatureStrings.screenshot(l10n.language).captureButton
+        let symbol = recording ? "record.circle" : "camera.viewfinder"
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.callout.weight(.semibold))
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 32)
+                .contentShape(Capsule(style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .background(Capsule(style: .continuous).fill(recording ? Color.red : Color.accentColor))
+        .shadow(color: .black.opacity(0.22), radius: 12, y: 5)
+        .help(title)
+        .accessibilityLabel(title)
     }
 }
 

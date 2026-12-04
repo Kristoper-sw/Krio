@@ -223,34 +223,19 @@ func appDelegate() -> AppDelegate? {
     NSApp.delegate as? AppDelegate
 }
 
-/// The official mark (Resources/Brand/logo.png, trimmed at build time),
-/// tintable for light or dark surfaces.
+/// The app's mark: the same rainbow symbol the menu bar uses by default,
+/// drawn in one color so it follows the surface it sits on.
 struct BrandMark: View {
     var width: CGFloat
     var tint: Color = .white
 
-    private static let mark: NSImage? = {
-        guard let url = Bundle.main.url(forResource: "BrandMark", withExtension: "png") else { return nil }
-        return NSImage(contentsOf: url)
-    }()
-
     var body: some View {
-        if let mark = Self.mark {
-            Image(nsImage: mark)
-                .renderingMode(.template)
-                .interpolation(.high)
-                .antialiased(true)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .foregroundStyle(tint)
-                .frame(width: width)
-        } else {
-            Image(systemName: "circle.fill")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .foregroundStyle(tint)
-                .frame(width: width * 0.5)
-        }
+        Image(systemName: BlackHoleGlyph.defaultSymbolName)
+            .symbolRenderingMode(.monochrome)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .foregroundStyle(tint)
+            .frame(width: width)
     }
 }
 

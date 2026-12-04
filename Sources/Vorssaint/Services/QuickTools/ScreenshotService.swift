@@ -366,13 +366,9 @@ final class ScreenshotService: ObservableObject {
         let saved: SaveOutcome?
     }
 
-    /// A finished capture runs its configured after-capture action first, then
-    /// either stays quiet, shows a confirmation/recovery preview, or opens the
-    /// editor directly.
-    ///
-    /// The clipboard copy happens first and independently, so it also reaches
-    /// the captures that open straight in the editor, where no preview button
-    /// exists to reach for.
+    /// A finished selection opens in the editor. Nothing is written to the
+    /// save folder, the clipboard or the shelf until the person asks for it
+    /// from that editor.
     private func route(_ capture: ScreenshotSelectionController.Capture) {
         beginLatestCapture(capture)
         // The island's companion blinks hard, as a flash, if it is there to see.
@@ -380,42 +376,7 @@ final class ScreenshotService: ObservableObject {
         preview?.close()
         cancelPendingAutoCopy()
         RecentCaptureService.shared.recordScreenshot(capture)
-        let defaults = UserDefaults.standard
-        let autoCopyEnabled = defaults.bool(forKey: DefaultsKey.screenshotCopyToClipboard)
-        let defaultAction = ScreenshotDefaultAction.current
-        if defaultAction == .edit {
-            if ScreenshotSupport.shouldRunBackgroundAutoCopy(
-                autoCopyEnabled: autoCopyEnabled,
-                defaultAction: defaultAction) {
-                autoCopy(capture)
-            }
-            // The editor decides what is kept. Its Add to Shelf puts the
-            // finished picture there, so the raw capture is not shelved too.
-            openEditor(with: capture)
-            return
-        }
-        let pasteboardChangeCount = NSPasteboard.general.changeCount
-        let result = runDefaultAction(defaultAction, capture: capture)
-        if ScreenshotSupport.shouldRunBackgroundAutoCopy(
-            autoCopyEnabled: autoCopyEnabled,
-            defaultAction: defaultAction,
-            saved: result.saved != nil,
-            copied: result.performed.contains(.copy)) {
-            autoCopy(capture, expectedPasteboardChangeCount: pasteboardChangeCount)
-        }
-        autoShelve(capture, saved: result.saved?.url)
-        guard case .shown(let dismissInterval) = ScreenshotSupport.quickPreviewPresentation(
-            defaultAction: defaultAction,
-            saved: result.saved != nil,
-            copied: result.performed.contains(.copy),
-            defaults: defaults)
-        else { return }
-        presentPreview(capture,
-                       defaultAction: defaultAction,
-                       initialSaved: result.saved,
-                       completedActions: result.performed,
-                       dismissInterval: dismissInterval,
-                       latestCapture: latestCaptureToken)
+        openEditor(with: capture)
     }
 
     /// Thrown away, the latest capture is no longer one the upload shortcut

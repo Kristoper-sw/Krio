@@ -91,6 +91,9 @@ struct MenuPanelView: View {
     @State private var updateBannerHeight: CGFloat = 0
     @State private var selectedSection: PanelSectionID = PanelLayout.order.first ?? .keepAwake
     @State private var selectedMetric: MetricDetailKind?
+    /// The footer quit control arms first. A second click is what actually
+    /// leaves the app, so a miss while opening a tool does not quit it.
+    @State private var confirmingQuit = false
     @FocusState private var focusedSection: PanelSectionID?
 
     /// Cap the panel to the usable screen height so it never overflows the menu
@@ -122,7 +125,11 @@ struct MenuPanelView: View {
             syncMonitorSampling()
         }
         .onReceive(NotificationCenter.default.publisher(for: .menuPanelWillShow)) { _ in
+            confirmingQuit = false
             syncMonitorSampling()
+        }
+        .onChange(of: panelFocus.popoverIsVisible) { _, visible in
+            if !visible { confirmingQuit = false }
         }
         .onDisappear {
             if !panelFocus.isSwitchingMetricAnchor {
@@ -457,19 +464,35 @@ struct MenuPanelView: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            footerButton(l10n.s.panelSettings,
-                         systemImage: "gearshape",
-                         horizontalPadding: 7) {
-                // The hosted utility's own page, or the general one from the
-                // panel's lists: the router is sticky, so it is set every time.
-                SettingsRouter.shared.page = PanelInteractionState.shared.hostedSettingsPage ?? .general
-                appDelegate()?.openSettingsWindow()
-            }
+            if confirmingQuit {
+                footerButton(l10n.s.actionBack,
+                             systemImage: "chevron.backward",
+                             horizontalPadding: 7) {
+                    confirmingQuit = false
+                }
+                footerButton(quitConfirmationTitle,
+                             systemImage: "power",
+                             horizontalPadding: 7,
+                             emphasized: true) {
+                    NSApp.terminate(nil)
+                }
+                .layoutPriority(1)
+                .help(quitConfirmationTitle)
+            } else {
+                footerButton(l10n.s.panelSettings,
+                             systemImage: "gearshape",
+                             horizontalPadding: 7) {
+                    // The hosted utility's own page, or the general one from the
+                    // panel's lists: the router is sticky, so it is set every time.
+                    SettingsRouter.shared.page = PanelInteractionState.shared.hostedSettingsPage ?? .general
+                    appDelegate()?.openSettingsWindow()
+                }
 
-            footerButton(l10n.s.panelQuit,
-                         systemImage: "power",
-                         horizontalPadding: 7) {
-                NSApp.terminate(nil)
+                footerButton(l10n.s.menuQuit,
+                             systemImage: "power",
+                             horizontalPadding: 7) {
+                    confirmingQuit = true
+                }
             }
         }
         .frame(maxWidth: .infinity)
@@ -477,30 +500,40 @@ struct MenuPanelView: View {
         .padding(.top, 4)
     }
 
+    /// Names the app, so the second press reads as leaving Krio rather than
+    /// leaving the list the person just opened.
+    private var quitConfirmationTitle: String {
+        String(format: FeatureStrings.commandBar(l10n.language).quitConfirmFormat, "Krio")
+    }
+
     private func footerButton(_ title: String, systemImage: String,
                               horizontalPadding: CGFloat = 8,
+                              emphasized: Bool = false,
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 11, weight: emphasized ? .semibold : .medium))
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .minimumScaleFactor(0.78)
+                .minimumScaleFactor(0.7)
                 .labelStyle(.titleAndIcon)
                 .padding(.horizontal, horizontalPadding)
                 .frame(maxWidth: .infinity, minHeight: 28)
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(notchSize != nil ? .black : PanelSurface.cardFill(for: colorScheme))
+                        .fill(emphasized
+                              ? Color.red.opacity(0.88)
+                              : (notchSize != nil ? .black : PanelSurface.cardFill(for: colorScheme)))
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.8)
+                        .strokeBorder(emphasized ? Color.red.opacity(0.35) : PanelSurface.border(for: colorScheme),
+                                      lineWidth: 0.8)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(emphasized ? Color.white : Color.secondary)
     }
 }
 

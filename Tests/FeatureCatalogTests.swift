@@ -2164,6 +2164,12 @@ enum FeatureCatalogTests {
                 firstRunDefaults.bool(forKey: $0.availabilityKey)
             }) == FeaturePreset.kris.features,
             "a clean install loads only the essential feature set before onboarding")
+            suite.expect(firstRunDefaults.string(forKey: DefaultsKey.menuBarIconSymbol) == "rainbow"
+                    && firstRunDefaults.bool(forKey: DefaultsKey.switcherIconRowMode)
+                    && firstRunDefaults.bool(forKey: DefaultsKey.launchAtLoginWanted)
+                    && firstRunDefaults.bool(forKey: DefaultsKey.notchLyricsOnline)
+                    && !firstRunDefaults.bool(forKey: DefaultsKey.screenshotHideVorssaintWindows),
+                   "a clean install starts from Kris's own settings")
 
             for feature in AppFeature.allCases {
                 firstRunDefaults.set(true, forKey: feature.availabilityKey)

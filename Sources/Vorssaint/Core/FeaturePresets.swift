@@ -24,9 +24,34 @@ enum FeaturePreset: String, CaseIterable, Identifiable {
         for feature in AppFeature.allCases where !configuredKeys.contains(feature.availabilityKey) {
             defaults.set(selected.contains(feature), forKey: feature.availabilityKey)
         }
-        defaults.set(true, forKey: DefaultsKey.switcherSimpleMode)
-        defaults.set(false, forKey: DefaultsKey.switcherTitleList)
+        applyRecommendedSettings(in: defaults)
     }
+
+    /// The choices Kris actually uses, written when the preset is applied and
+    /// on a clean install. Availability is handled separately; this is the
+    /// shape of the features once they are on.
+    static func applyRecommendedSettings(in defaults: UserDefaults = .standard) {
+        for (key, value) in recommendedSettings {
+            defaults.set(value, forKey: key)
+        }
+    }
+
+    static let recommendedSettings: [String: Any] = [
+        DefaultsKey.switcherSimpleMode: true,
+        DefaultsKey.switcherTitleList: false,
+        DefaultsKey.switcherIconRowMode: true,
+        DefaultsKey.switcherAppearanceDelay: 150,
+        DefaultsKey.menuBarIconSymbol: "rainbow",
+        DefaultsKey.launchAtLoginWanted: true,
+        DefaultsKey.notchHiddenModules: "controls",
+        DefaultsKey.notchModuleOrder: "music,clipboard,captures,system,notifications,scratchpad,agents,timer,controls,mixer,files,tools,calendar,camera,downloads,watch",
+        DefaultsKey.notchLyricsOnline: true,
+        DefaultsKey.notchKeyboardLightControlHidden: true,
+        DefaultsKey.notchScratchpadControlHidden: true,
+        DefaultsKey.screenshotHideVorssaintWindows: false,
+        DefaultsKey.panelShowKeepAwake: false,
+        DefaultsKey.panelShowControls: false,
+    ]
 
     /// Turns off every feature the product no longer offers, including on an
     /// install that already finished setup.

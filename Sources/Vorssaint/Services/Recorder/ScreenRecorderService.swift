@@ -701,12 +701,16 @@ final class ScreenRecorderService: ObservableObject {
 
     // MARK: - Output
 
-    /// A finished recording either opens in the editor, which is where trim,
-    /// sound and format are decided, or goes straight to a file for whoever
-    /// only wanted the raw recording.
+    /// A finished recording opens in the editor, which is where trim, sound
+    /// and format are decided. The save folder is written only when the
+    /// person exports from there. A take the editor cannot host still lands
+    /// as a file, so the recording is not lost.
     private func deliver(_ take: RecorderTakeStore.Take, reason: String?) {
-        if reason == nil, UserDefaults.standard.bool(forKey: DefaultsKey.recorderOpenEditor) {
-            if openEditor(with: take) { return }
+        if openEditor(with: take) {
+            if let reason {
+                QuickToolHUD.show(icon: "record.circle", message: reason)
+            }
+            return
         }
         saveDirect(take, reason: reason)
     }

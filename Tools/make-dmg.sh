@@ -134,4 +134,11 @@ mkdir -p dist
 rm -f "$OUT"
 hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$OUT" -quiet
 
+echo "▸ Signing disk image…"
+security unlock-keychain -p vorssaint-signing \
+    "$HOME/Library/Keychains/vorssaint-signing.keychain-db" 2>/dev/null || true
+codesign --force --sign "Vorssaint Utils Signing" "$OUT"
+codesign --verify --strict \
+    -R='certificate root = H"22d8a74907bc9e1b8a7cbacce40ae17fdfa57024"' "$OUT"
+
 echo "✓ DMG ready: $OUT"

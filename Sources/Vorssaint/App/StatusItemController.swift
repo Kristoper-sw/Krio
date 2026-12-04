@@ -1067,10 +1067,14 @@ enum BlackHoleGlyph {
             UserDefaults.standard.string(forKey: DefaultsKey.menuBarIconSymbol))
     }
 
-    /// What every state starts from: the chosen symbol, or the bundled mark
-    /// when none is chosen or this Mac has no symbol by that name.
+    /// The mark used wherever a person has not picked a different symbol.
+    static let defaultSymbolName = "rainbow"
+
+    /// What every state starts from: the chosen symbol, or the rainbow when
+    /// none is chosen. The bundled glyph is only the last resort.
     static func mark(symbolName: String = BlackHoleGlyph.chosenSymbolName) -> NSImage? {
-        customMark(named: symbolName) ?? base
+        let name = symbolName.isEmpty ? defaultSymbolName : symbolName
+        return customMark(named: name) ?? base
     }
 
     /// A system symbol on the canvas the active symbols use, or nil when

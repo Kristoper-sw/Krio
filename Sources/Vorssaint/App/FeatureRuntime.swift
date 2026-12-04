@@ -149,8 +149,7 @@ final class FeatureRuntime: ObservableObject {
     /// click, settings intact.
     func apply(_ preset: FeaturePreset) {
         if preset == .kris {
-            UserDefaults.standard.set(true, forKey: DefaultsKey.switcherSimpleMode)
-            UserDefaults.standard.set(false, forKey: DefaultsKey.switcherTitleList)
+            FeaturePreset.applyRecommendedSettings()
         }
         replaceAvailable(with: preset.features, enabling: preset.enableKeys)
     }

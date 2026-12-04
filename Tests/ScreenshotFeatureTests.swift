@@ -1043,11 +1043,12 @@ enum ScreenshotFeatureTests {
             encoding: .utf8)) ?? "")
             .components(separatedBy: "    private func route(_ capture:").dropFirst().first?
             .components(separatedBy: "\n    }\n").first ?? ""
-        suite.expect(screenshotRouteBody.contains("guard case .shown(let dismissInterval) = ScreenshotSupport.quickPreviewPresentation(")
-                && screenshotRouteBody.contains("defaults: defaults)\n        else { return }\n        presentPreview(capture,")
-                && screenshotRouteBody.components(separatedBy: "presentPreview(").count == 2
-                && screenshotRouteBody.contains("dismissInterval: dismissInterval,"),
-               "route shows exactly the preview the shared decision asks for")
+        suite.expect(screenshotRouteBody.contains("openEditor(with: capture)")
+                && !screenshotRouteBody.contains("runDefaultAction(")
+                && !screenshotRouteBody.contains("presentPreview(")
+                && !screenshotRouteBody.contains("autoShelve(")
+                && !screenshotRouteBody.contains("autoCopy("),
+               "a finished selection opens in the editor without saving, copying or shelving first")
         for action in ScreenshotDefaultAction.allCases {
             for saved in [false, true] {
                 for copied in [false, true] {
@@ -1074,21 +1075,9 @@ enum ScreenshotFeatureTests {
                 && !ScreenshotSupport.shouldRunBackgroundAutoCopy(
                     autoCopyEnabled: true, defaultAction: .saveAndCopy, saved: true, copied: false),
                "save-and-copy keeps background automatic copy only when saving failed before copying")
-        let routeCancelAutoCopyRange = screenshotRouteBody.range(of: "cancelPendingAutoCopy()")
-        let routeEditBranchRange = screenshotRouteBody.range(of: "if defaultAction == .edit {")
-        let routeSnapshotRange = screenshotRouteBody.range(of: "let pasteboardChangeCount = NSPasteboard.general.changeCount")
-        let routeRunDefaultRange = screenshotRouteBody.range(of: "let result = runDefaultAction(defaultAction, capture: capture)")
-        let routePostActionAutoCopyRange = screenshotRouteBody.range(of: "saved: result.saved != nil,\n            copied: result.performed.contains(.copy))")
-        suite.expect(screenshotRouteBody.components(separatedBy: "ScreenshotSupport.shouldRunBackgroundAutoCopy(").count == 3
-                && routeCancelAutoCopyRange != nil
-                && routeEditBranchRange != nil
-                && routeCancelAutoCopyRange!.upperBound < routeEditBranchRange!.lowerBound
-                && routeSnapshotRange != nil
-                && routeRunDefaultRange != nil && routePostActionAutoCopyRange != nil
-                && routeSnapshotRange!.upperBound < routeRunDefaultRange!.lowerBound
-                && routeRunDefaultRange!.upperBound < routePostActionAutoCopyRange!.lowerBound
-                && screenshotRouteBody.contains("autoCopy(capture, expectedPasteboardChangeCount: pasteboardChangeCount)"),
-               "route cancels any earlier automatic copy before branching, snapshots the pasteboard before running the default action, and delegates background automatic copy gating to the shared helper")
+        suite.expect(screenshotRouteBody.contains("cancelPendingAutoCopy()")
+                && screenshotRouteBody.contains("openEditor(with: capture)"),
+               "route cancels any earlier automatic copy, then opens the editor")
 
         // A gesture that ends with more than one release, like a drag made
         // with three fingers, delivers events after the capture is over.
@@ -1444,17 +1433,17 @@ enum ScreenshotFeatureTests {
         suite.expect(serviceBody("    func syncWithPreferences() {")
                     .contains("enabled: ScreenshotSharingSupport.uploadShortcutEnabled(in: defaults),"),
                "the upload shortcut is registered only while it and temporary links are both on")
-        suite.expect(serviceBody("    private func route(_ capture:").contains("latestCapture: latestCaptureToken)")
+        suite.expect(serviceBody("    private func route(_ capture:").contains("openEditor(with: capture)")
                 && serviceBody("    func restorePreview(").contains("latestCapture: nil)")
                 && screenshotServiceCode.contains("self.discardLatestCapture(latestCapture)\n                    return [.discard]"),
-               "discarding the preview of the latest capture withholds it, while a preview reopened from history does not")
+               "a new capture opens in the editor, and discarding a preview reopened from history does not withhold the latest capture")
         let previewDiscard = screenshotServiceCode.components(separatedBy: "case .discard:")
             .dropFirst().first?.components(separatedBy: "return [.discard]").first ?? ""
         let routeBody = serviceBody("    private func route(_ capture:")
         suite.expect(previewDiscard.contains("unshelve(latestCapture)")
-                && routeBody.components(separatedBy: "autoShelve(").count == 2
-                && routeBody.contains("autoShelve(capture, saved: result.saved?.url)"),
-               "a capture that does not open in the editor is offered to the shelf once, and discarding it from its preview takes it back")
+                && !routeBody.contains("autoShelve(")
+                && routeBody.contains("openEditor(with: capture)"),
+               "a finished capture opens in the editor instead of the shelf, and discarding a preview takes a shelved capture back")
         // In the island the menu arrow is hidden, so a click there must open
         // the durations rather than publish at once.
         let shareMenuCode = ((try? String(
