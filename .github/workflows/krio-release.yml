@@ -1,0 +1,71 @@
+name: Krio release
+
+# Builds the public Krio disk image and publishes it on the matching tag.
+# The app's updater reads this repository's GitHub Releases and installs the
+# newest .dmg that is newer than the running version.
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: krio-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish DMG
+    if: github.repository == 'Kristoper-sw/Krio'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Match the tag to the app version
+        run: |
+          set -euo pipefail
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc|alpha)\.[0-9]+(\.[0-9]+)?)?$ ]]; then
+            echo "Unsupported release tag: $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          VERSION="${GITHUB_REF_NAME#v}"
+          APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)"
+          if [[ "$APP_VERSION" != "$VERSION" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match app version $APP_VERSION" >&2
+            exit 1
+          fi
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Selftest
+        run: ./build/Vorssaint --selftest
+
+      - name: Package DMG
+        run: ./Tools/make-dmg.sh
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          DMG="$(ls dist/Krio-*.dmg | head -1)"
+          VERSION="${GITHUB_REF_NAME#v}"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          printf '%s\n' "Krio $VERSION for macOS 14 or later." "" "Open the disk image and drag Krio to Applications. The app checks this GitHub release for newer versions." > "$NOTES_FILE"
+          ARGS=(
+            "$GITHUB_REF_NAME"
+            "$DMG"
+            --title "$GITHUB_REF_NAME"
+            --notes-file "$NOTES_FILE"
+          )
+          if [[ "$VERSION" =~ -(beta|rc|alpha) ]]; then
+            ARGS+=(--prerelease --latest=false)
+          else
+            ARGS+=(--latest)
+          fi
+          gh release create "${ARGS[@]}"

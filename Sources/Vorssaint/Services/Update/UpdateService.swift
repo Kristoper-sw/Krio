@@ -27,7 +27,7 @@ final class UpdateService: ObservableObject {
     /// preview. Set alongside `.available`; cleared otherwise.
     @Published private(set) var availableNotes: String?
 
-    private let repository = "vorssaint/vorssaint-utils"
+    private let repository = AppInfo.repository
     private var downloadURL: URL?
     /// Size the release advertises for the asset, used to bound the download.
     private var downloadExpectedBytes: Int64?
@@ -62,6 +62,10 @@ final class UpdateService: ObservableObject {
     /// Called at launch: checks shortly after start and then daily, if enabled.
     func startAutomaticChecks() {
         consumeInstallResult()
+        if ProcessInfo.processInfo.environment["KRIO_UPDATE_PROBE"] == "1" {
+            check(manual: true)
+            return
+        }
         if AppInfo.isBeta && UserDefaults.standard.object(forKey: DefaultsKey.includeBetaUpdates) == nil {
             UserDefaults.standard.set(true, forKey: DefaultsKey.includeBetaUpdates)
         }
@@ -100,7 +104,8 @@ final class UpdateService: ObservableObject {
     // MARK: - Check
 
     func check(manual: Bool) {
-        if AppInfo.isDeveloperBuild {
+        let probing = ProcessInfo.processInfo.environment["KRIO_UPDATE_PROBE"] == "1"
+        if AppInfo.isDeveloperBuild && !probing {
             // No real update target; reflect the simulation default so the
             // notification UI can be exercised locally.
             if UserDefaults.standard.bool(forKey: DefaultsKey.simulateUpdate) {
@@ -124,7 +129,7 @@ final class UpdateService: ObservableObject {
 
         var request = URLRequest(url: URL(string: endpoint)!)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("Vorssaint/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Krio/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
         request.cachePolicy = .reloadIgnoringLocalCacheData
 
         URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
@@ -134,6 +139,7 @@ final class UpdateService: ObservableObject {
                 guard let data, error == nil else {
                     self.availableNotes = nil
                     self.state = .failed(error?.localizedDescription ?? "-")
+                    self.finishProbeIfNeeded()
                     return
                 }
 
@@ -149,6 +155,7 @@ final class UpdateService: ObservableObject {
                 guard !releases.isEmpty else {
                     self.availableNotes = nil
                     self.state = .failed(error?.localizedDescription ?? "-")
+                    self.finishProbeIfNeeded()
                     return
                 }
 
@@ -185,8 +192,33 @@ final class UpdateService: ObservableObject {
                     self.availableNotes = nil
                     self.state = .upToDate
                 }
+                self.finishProbeIfNeeded()
             }
         }.resume()
+    }
+
+    /// `KRIO_UPDATE_PROBE=1` prints one check result and exits. Used to prove a
+    /// GitHub release is visible without installing it over the running app.
+    private func finishProbeIfNeeded() {
+        guard ProcessInfo.processInfo.environment["KRIO_UPDATE_PROBE"] == "1" else { return }
+        let line: String
+        let code: Int32
+        switch state {
+        case let .available(version):
+            line = "available \(version) \(downloadURL?.absoluteString ?? "")"
+            code = 0
+        case .upToDate:
+            line = "up-to-date"
+            code = 0
+        case let .failed(reason):
+            line = "failed \(reason)"
+            code = 1
+        default:
+            line = "unexpected"
+            code = 1
+        }
+        FileHandle.standardOutput.write(Data("krio-update-probe \(line)\n".utf8))
+        exit(code)
     }
 
     /// Re-checks only if the last check is stale — called when the app reactivates
