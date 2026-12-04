@@ -35,10 +35,8 @@ else {
 }
 
 let appIconPath = projectDir.appendingPathComponent("Resources/Brand/AppIcon-Default.png").path
-guard let appIconMaster = NSImage(contentsOfFile: appIconPath) else {
-    print("could not load \(appIconPath)")
-    exit(1)
-}
+let rainbowLayerPath = projectDir
+    .appendingPathComponent("Resources/Brand/AppIcon.icon/Assets/rainbow.png").path
 
 /// Bounding box of visible (non-transparent) pixels, so the mark can be
 /// centered optically regardless of padding in the source file.
@@ -81,10 +79,30 @@ func rainbowSymbol(pointSize: CGFloat) -> NSImage? {
     return image
 }
 
-/// Draws the rainbow fitted into `target`.
+/// The rainbow symbol is much wider than it is tall. Drawing its image into a
+/// square stretches that box and pinches the arch.
+func rainbowAspect() -> CGFloat {
+    let symbol = rainbowSymbol(pointSize: 256)
+    let width = symbol?.size.width ?? 1.73
+    let height = max(symbol?.size.height ?? 1, 0.001)
+    return width / height
+}
+
+/// Draws the rainbow fitted into `target`, keeping the symbol's own aspect.
 func drawRainbow(into target: CGRect) {
     guard let symbol = rainbowSymbol(pointSize: max(target.width, target.height)) else { return }
-    symbol.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1,
+    let aspect = symbol.size.width / max(symbol.size.height, 0.001)
+    var width = target.width
+    var height = width / aspect
+    if height > target.height {
+        height = target.height
+        width = height * aspect
+    }
+    let rect = CGRect(x: target.midX - width / 2,
+                      y: target.midY - height / 2,
+                      width: width,
+                      height: height)
+    symbol.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1,
                 respectFlipped: false, hints: [.interpolation: NSImageInterpolation.high.rawValue])
 }
 
@@ -101,7 +119,66 @@ func drawMark(into target: CGRect) {
 
 // MARK: - App icon
 
-func renderAppIcon(px: Int) -> Data? {
+/// Replaces the squashed arch in the baked icon with the symbol at its own
+/// aspect, and writes the Icon Composer layer the same way.
+func bakeRainbowSources() {
+    let canvas = 1024
+    guard let master = NSImage(contentsOfFile: appIconPath),
+          let plate = bitmapCanvas(canvas, canvas),
+          let plateContext = NSGraphicsContext(bitmapImageRep: plate) else {
+        print("could not prepare \(appIconPath)")
+        exit(1)
+    }
+    plate.size = NSSize(width: canvas, height: canvas)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = plateContext
+    master.draw(in: NSRect(x: 0, y: 0, width: canvas, height: canvas),
+                from: NSRect(origin: .zero, size: master.size),
+                operation: .sourceOver, fraction: 1)
+    NSGraphicsContext.restoreGraphicsState()
+    // Cover the old arch. The rect sits inside the squircle, whose corners
+    // stay transparent.
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = plateContext
+    NSColor(srgbRed: 250 / 255, green: 250 / 255, blue: 250 / 255, alpha: 1).setFill()
+    NSRect(x: 150, y: 150, width: 724, height: 724).fill()
+    let markWidth: CGFloat = 740
+    let markHeight = markWidth / rainbowAspect()
+    drawRainbow(into: CGRect(x: (CGFloat(canvas) - markWidth) / 2,
+                             y: (CGFloat(canvas) - markHeight) / 2,
+                             width: markWidth,
+                             height: markHeight))
+    NSGraphicsContext.restoreGraphicsState()
+    if let data = plate.representation(using: .png, properties: [:]) {
+        try? data.write(to: URL(fileURLWithPath: appIconPath))
+    }
+
+    guard let layer = bitmapCanvas(canvas, canvas),
+          let layerContext = NSGraphicsContext(bitmapImageRep: layer) else { exit(1) }
+    layer.size = NSSize(width: canvas, height: canvas)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = layerContext
+    let layerWidth = CGFloat(canvas) * 0.92
+    let layerHeight = layerWidth / rainbowAspect()
+    drawRainbow(into: CGRect(x: (CGFloat(canvas) - layerWidth) / 2,
+                             y: (CGFloat(canvas) - layerHeight) / 2,
+                             width: layerWidth,
+                             height: layerHeight))
+    NSGraphicsContext.restoreGraphicsState()
+    if let data = layer.representation(using: .png, properties: [:]) {
+        try? data.write(to: URL(fileURLWithPath: rainbowLayerPath))
+    }
+}
+
+func loadAppIconMaster() -> NSImage {
+    guard let image = NSImage(contentsOfFile: appIconPath) else {
+        print("could not load \(appIconPath)")
+        exit(1)
+    }
+    return image
+}
+
+func renderAppIcon(px: Int, master: NSImage) -> Data? {
     let size = CGFloat(px)
     guard let rep = bitmapCanvas(px, px), let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
     rep.size = NSSize(width: size, height: size)
@@ -118,8 +195,8 @@ func renderAppIcon(px: Int) -> Data? {
     // crop the bottom-left corner of the 1024x1024 master instead of scaling.
     // (This SDK's draw(in:from:...) types from: as non-optional NSRect, so
     // full-source must be spelled out rather than passed as nil.)
-    appIconMaster.draw(in: NSRect(x: 0, y: 0, width: size, height: size),
-                       from: NSRect(origin: .zero, size: appIconMaster.size),
+    master.draw(in: NSRect(x: 0, y: 0, width: size, height: size),
+                       from: NSRect(origin: .zero, size: master.size),
                        operation: .sourceOver, fraction: 1,
                        respectFlipped: false,
                        hints: [.interpolation: NSImageInterpolation.high.rawValue])
@@ -149,14 +226,18 @@ func renderMenuBarIcon(scale: Int) -> Data? {
 
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = ctx
-    // Height-limited target spanning the full canvas width: drawMark keeps the
-    // aspect ratio and centers, landing the mark at 24.6×12.5 pt. Coordinates
-    // are bottom-up, so dropping it lowers y.
-    let ink = menuBarGlyphHeight * CGFloat(scale)
-    let side = ink
-    let x = (CGFloat(width) - side) / 2
-    let y = (CGFloat(height) - side) / 2 - menuBarGlyphDrop * CGFloat(scale)
-    drawRainbow(into: CGRect(x: x, y: y, width: side, height: side))
+    // Height sets the size; the width follows the symbol so the arch stays wide.
+    // Coordinates are bottom-up, so dropping it lowers y.
+    var inkHeight = menuBarGlyphHeight * CGFloat(scale)
+    var inkWidth = inkHeight * rainbowAspect()
+    let maxWidth = CGFloat(width) - 2 * CGFloat(scale)
+    if inkWidth > maxWidth {
+        inkWidth = maxWidth
+        inkHeight = inkWidth / rainbowAspect()
+    }
+    let x = (CGFloat(width) - inkWidth) / 2
+    let y = (CGFloat(height) - inkHeight) / 2 - menuBarGlyphDrop * CGFloat(scale)
+    drawRainbow(into: CGRect(x: x, y: y, width: inkWidth, height: inkHeight))
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])
 }
@@ -186,10 +267,16 @@ func writeICNS(entries: [(type: String, data: Data)], to url: URL) throws {
     try icns.write(to: url)
 }
 
+if CommandLine.arguments.contains("--bake") {
+    bakeRainbowSources()
+}
+
+let appIconMaster = loadAppIconMaster()
+
 try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
 var icnsEntries: [(type: String, data: Data)] = []
 for (name, px, icnsType) in iconSizes {
-    guard let data = renderAppIcon(px: px) else {
+    guard let data = renderAppIcon(px: px, master: appIconMaster) else {
         print("failed to render \(name)")
         exit(1)
     }
