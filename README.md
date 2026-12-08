@@ -71,7 +71,7 @@ cd Krio
 ./build.sh --dev
 ```
 
-开发版会装到 `build/stage.noindex/`，名字是 Krio (Developer)。正式包：
+开发版和正式包都生成在 `build/stage.noindex/`，不会出现在启动台。正式包：
 
 ```sh
 ./build.sh

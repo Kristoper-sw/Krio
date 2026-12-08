@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP_NAME="Krio"
-APP="build/stage/$APP_NAME.app"
+APP="build/stage.noindex/$APP_NAME.app"
 VOLUME="$APP_NAME"
 STAGING=""
 WORK=""
@@ -135,10 +135,20 @@ rm -f "$OUT"
 hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$OUT" -quiet
 
 echo "▸ Signing disk image…"
-security unlock-keychain -p vorssaint-signing \
-    "$HOME/Library/Keychains/vorssaint-signing.keychain-db" 2>/dev/null || true
-codesign --force --sign "Vorssaint Utils Signing" "$OUT"
-codesign --verify --strict \
-    -R='certificate root = H"22d8a74907bc9e1b8a7cbacce40ae17fdfa57024"' "$OUT"
+DEVID="$(security find-identity -v -p codesigning 2>/dev/null \
+    | grep 'Developer ID Application' \
+    | head -1 \
+    | sed -E 's/.*"(.*)".*/\1/' || true)"
+if [[ -n "$DEVID" ]]; then
+    codesign --force --timestamp --sign "$DEVID" "$OUT"
+    codesign --verify --strict \
+        -R='anchor apple generic and certificate leaf[subject.OU] = BZM2M29QZX' "$OUT"
+else
+    security unlock-keychain -p vorssaint-signing \
+        "$HOME/Library/Keychains/vorssaint-signing.keychain-db" 2>/dev/null || true
+    codesign --force --sign "Vorssaint Utils Signing" "$OUT"
+    codesign --verify --strict \
+        -R='certificate root = H"22d8a74907bc9e1b8a7cbacce40ae17fdfa57024"' "$OUT"
+fi
 
 echo "✓ DMG ready: $OUT"

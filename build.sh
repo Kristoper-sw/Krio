@@ -978,8 +978,15 @@ if (( DEV )); then
 fi
 
 if (( !DEV || !INSTALL )); then
-    STAGE_DIRECTORY="build/stage"
-    (( DEV )) && STAGE_DIRECTORY="build/stage.noindex"
+    # `.noindex` keeps the built app out of Spotlight and Launchpad. A second
+    # Krio next to /Applications is what shows up as two copies of the app.
+    STAGE_DIRECTORY="build/stage.noindex"
+    OLD_SPOTLIGHT_BUNDLE="build/stage/$APP_NAME.app"
+    if [[ -d "$OLD_SPOTLIGHT_BUNDLE" ]]; then
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+            -u "$PWD/$OLD_SPOTLIGHT_BUNDLE" >/dev/null 2>&1 || true
+        rm -rf "$OLD_SPOTLIGHT_BUNDLE"
+    fi
     mkdir -p "$STAGE_DIRECTORY"
     BUILD_STAGE="$STAGE_DIRECTORY/$APP_NAME.app"
     rm -rf "$BUILD_STAGE"

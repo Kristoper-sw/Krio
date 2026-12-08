@@ -972,8 +972,8 @@ enum UpdateFeatureTests {
             suite.expect(installerScript.contains(step),
                    "installer script reports the \(step) step")
         }
-        suite.expect(installerScript.contains("22d8a74907bc9e1b8a7cbacce40ae17fdfa57024"),
-               "installer accepts only the stable release certificate")
+        suite.expect(installerScript.contains("BZM2M29QZX"),
+               "installer accepts only the Developer ID for this team")
         suite.expect(!installerScript.contains("3D485NHW29") && !installerScript.contains("spctl"),
                "installer does not require the upstream team or a Gatekeeper assessment")
         let dmgVerification = installerScript.range(of: "DMG_VERIFY_REQ")

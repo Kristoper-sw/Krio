@@ -63,7 +63,7 @@ enum UpdateInstallerSupport {
         }
         while kill -0 "$PID" 2>/dev/null; do sleep 0.3; done
         note fail-dmg-verify
-        DMG_VERIFY_REQ='certificate root = H"22d8a74907bc9e1b8a7cbacce40ae17fdfa57024"'
+        DMG_VERIFY_REQ='anchor apple generic and certificate leaf[subject.OU] = BZM2M29QZX'
         if ! /usr/bin/codesign -v --strict -R="$DMG_VERIFY_REQ" "$DMG" 2>/dev/null; then
             /bin/rm -f "$DMG"
             finalize
@@ -111,12 +111,12 @@ enum UpdateInstallerSupport {
                 note fail-version
                 BUNDLE_VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$STAGE/Contents/Info.plist" 2>/dev/null)"
                 if [ "$BUNDLE_VERSION" = "$EXPECTED_VERSION" ]; then
-                    # Trust is the stable release certificate. Every build signed
-                    # with it keeps the same designated requirement, so a later
-                    # update does not drop Accessibility or Screen Recording.
-                    # Gatekeeper does not accept this identity, so spctl is not
-                    # a gate: it would reject every update we ship.
-                    VERIFY_REQ='identifier "com.krio.app" and certificate root = H"22d8a74907bc9e1b8a7cbacce40ae17fdfa57024"'
+                    # Trust is the Developer ID for team BZM2M29QZX. Every build
+                    # signed with it keeps the same designated requirement, so a
+                    # later update does not drop Accessibility or Screen Recording.
+                    # spctl is not a gate: a notarized ticket can be stapled
+                    # while the assessment service is unreachable.
+                    VERIFY_REQ='identifier "com.krio.app" and anchor apple generic and certificate leaf[subject.OU] = BZM2M29QZX'
                     note fail-verify
                     if /usr/bin/codesign -v --deep --strict -R="$VERIFY_REQ" "$STAGE" 2>/dev/null; then
                         note fail-swap
