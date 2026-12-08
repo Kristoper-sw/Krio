@@ -937,25 +937,9 @@ struct SupportSettings: View {
                         .foregroundStyle(.white)
                 }
 
-                VStack(spacing: 7) {
-                    Text(l10n.s.donateHeading)
-                        .font(.title2.bold())
-                        .multilineTextAlignment(.center)
-                    Text(l10n.s.donateMessage)
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 460)
-                }
-
-                Button {
-                    openURL(AppInfo.coffeeURL)
-                } label: {
-                    Label(l10n.s.donateButton, systemImage: "cup.and.saucer.fill")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                Text(l10n.s.donateHeading)
+                    .font(.title2.bold())
+                    .multilineTextAlignment(.center)
 
                 HStack(alignment: .top, spacing: 14) {
                     Image(systemName: "star.fill")

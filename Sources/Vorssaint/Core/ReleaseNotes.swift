@@ -9,11 +9,7 @@ struct ReleaseNotes {
     let sections: [ReleaseNoteSection]
 
     static var current: ReleaseNotes {
-        let direct = notes(for: AppInfo.version)
-        if !direct.sections.isEmpty { return direct }
-        let unreleased = notes(for: "Unreleased")
-        if !unreleased.sections.isEmpty { return unreleased }
-        return direct
+        notes(for: AppInfo.version)
     }
 
     static func notes(for version: String, changelog: String? = bundledChangelog()) -> ReleaseNotes {

@@ -2179,6 +2179,10 @@ enum FeatureCatalogTests {
             suite.expect(firstRunDefaults.string(forKey: DefaultsKey.menuBarIconSymbol) == "rainbow"
                     && firstRunDefaults.bool(forKey: DefaultsKey.switcherIconRowMode)
                     && firstRunDefaults.bool(forKey: DefaultsKey.launchAtLoginWanted)
+                    && firstRunDefaults.bool(forKey: DefaultsKey.notchEnabled)
+                    && !firstRunDefaults.bool(forKey: DefaultsKey.notchClipboard)
+                    && !firstRunDefaults.bool(forKey: DefaultsKey.notchInputSource)
+                    && firstRunDefaults.bool(forKey: DefaultsKey.notchAccessoriesEnabled)
                     && firstRunDefaults.bool(forKey: DefaultsKey.notchLyricsOnline)
                     && !firstRunDefaults.bool(forKey: DefaultsKey.screenshotHideVorssaintWindows),
                    "a clean install starts from Kris's own settings")

@@ -43,6 +43,17 @@ enum FeaturePreset: String, CaseIterable, Identifiable {
         DefaultsKey.switcherAppearanceDelay: 150,
         DefaultsKey.menuBarIconSymbol: "rainbow",
         DefaultsKey.launchAtLoginWanted: true,
+        DefaultsKey.notchEnabled: true,
+        DefaultsKey.notchVolume: true,
+        DefaultsKey.notchBrightness: true,
+        DefaultsKey.notchKeyboardLight: true,
+        DefaultsKey.notchMicrophone: true,
+        DefaultsKey.notchBattery: true,
+        DefaultsKey.notchAccessoriesEnabled: true,
+        DefaultsKey.notchClipboard: false,
+        DefaultsKey.notchCapture: true,
+        DefaultsKey.notchTrackChange: true,
+        DefaultsKey.notchInputSource: false,
         DefaultsKey.notchHiddenModules: "controls",
         DefaultsKey.notchModuleOrder: "music,clipboard,captures,system,notifications,scratchpad,agents,timer,controls,mixer,files,tools,calendar,camera,downloads,watch",
         DefaultsKey.notchLyricsOnline: true,
@@ -68,7 +79,7 @@ enum FeaturePreset: String, CaseIterable, Identifiable {
     /// Enable keys switched on along with the install, so the preset's
     /// features actually work instead of arriving as more toggles to find.
     var enableKeys: [String] {
-        [DefaultsKey.switcherEnabled]
+        [DefaultsKey.switcherEnabled, DefaultsKey.notchEnabled]
     }
 
     var symbolName: String { "star.fill" }

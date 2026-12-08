@@ -228,21 +228,12 @@ private struct UpdateSupportContent: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text(l10n.s.supportIntroMessage)
+            Text(l10n.s.supportIntroStarMessage)
                 .font(.system(size: 13.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 12) {
-                Button {
-                    openURL(AppInfo.coffeeURL)
-                } label: {
-                    Label(l10n.s.supportIntroCoffeeButton,
-                          systemImage: "cup.and.saucer.fill")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-
                 Button {
                     openURL(AppInfo.repositoryURL)
                 } label: {

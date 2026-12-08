@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.4.12] - 2026-12-08
+
+### Summary
+A new install turns the Dynamic Island on and keeps Kris's activity choices. The window switcher, screenshots and screen recording are the tools that come with it.
+
+### Added
+- The Dynamic Island starts on. Volume, brightness, keyboard light, microphone, battery, accessories, captures and track changes stay on. Clipboard notices and input switching stay off until you turn them on.
+- The window switcher starts in the icon row.
+
+### Changed
+- The welcome text, about page and Dynamic Island settings call it the Dynamic Island.
+
 ## [Unreleased]
 
 ### Summary

@@ -2482,14 +2482,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         guard !isTerminating,
               let previous = UserDefaults.standard.string(forKey: DefaultsKey.whatsNewPendingVersion)
         else { return false }
-        // Turned off in Settings, or nothing in the update touches what this
-        // Mac uses: the update counts as read.
-        guard UserDefaults.standard.bool(forKey: DefaultsKey.releaseNotesOnUpdate),
-              showWhatsNew(from: previous) else {
+        // Turned off in Settings: the update counts as read. An empty digest
+        // stays pending, so a later build of this version can still open the
+        // guide once its notes describe features this Mac actually has.
+        guard UserDefaults.standard.bool(forKey: DefaultsKey.releaseNotesOnUpdate) else {
             markWhatsNewSeen()
             return false
         }
-        return true
+        return showWhatsNew(from: previous)
     }
 
     private func markWhatsNewSeen() {
