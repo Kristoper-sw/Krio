@@ -8,9 +8,13 @@
 
 新安装会打开灵动岛。活动里默认开着音量、亮度、键盘灯、麦克风、电池、配件、截图预览和切歌；剪贴板通知和输入法切换默认关着。窗口切换默认是图标排。
 
-![应用图标](docs/readme/icon.png)
+<p align="center">
+  <img alt="应用图标" src="docs/readme/icon.png" width="128">
+</p>
 
-![菜单栏打开后的面板](docs/readme/menubar.png)
+<p align="center">
+  <img alt="菜单栏打开后的面板" src="docs/readme/menubar.png" width="332">
+</p>
 
 ## 里面有什么
 
@@ -20,9 +24,13 @@
 
 用快捷键在 App 和窗口之间切换。默认是图标排，不截取窗口画面。标题列表是每个窗口一行。打开窗口预览后，需要屏幕录制权限，画面才会出现在图标旁边。
 
-![图标排和标题列表](docs/readme/switcher-rows.gif)
+<p align="center">
+  <img alt="图标排和标题列表" src="docs/readme/switcher-rows.gif" width="560">
+</p>
 
-![窗口预览](docs/readme/switcher-preview.gif)
+<p align="center">
+  <img alt="窗口预览" src="docs/readme/switcher-preview.gif" width="560">
+</p>
 
 ### 灵动岛
 
@@ -30,9 +38,13 @@
 
 在线歌词默认开着：歌名、艺人、专辑和时长会发给 [lrclib.net](https://lrclib.net)。可以在灵动岛的音乐设置里关掉。
 
-![灵动岛里的音乐](docs/readme/island.png)
+<p align="center">
+  <img alt="灵动岛里的音乐" src="docs/readme/island.png" width="560">
+</p>
 
-![灵动岛里的计时器](docs/readme/island-activities.png)
+<p align="center">
+  <img alt="灵动岛里的计时器" src="docs/readme/island-activities.png" width="560">
+</p>
 
 ### 截图、录屏和识别
 
@@ -41,28 +53,42 @@
 - **从屏幕复制文字。** 在屏幕上框选一块区域，用本机识别文字，也可以读取二维码。
 - **媒体工具。** 在本机压缩视频、转换图片、制作 GIF，并从图片里提取文字。
 
-![截图编辑](docs/readme/screenshot.png)
+<p align="center">
+  <img alt="截图编辑" src="docs/readme/screenshot.png" width="680">
+</p>
 
-![录屏修剪](docs/readme/recorder.png)
+<p align="center">
+  <img alt="录屏修剪" src="docs/readme/recorder.png" width="680">
+</p>
 
-![从图片提取文字](docs/readme/ocr.png)
+<p align="center">
+  <img alt="从图片提取文字" src="docs/readme/ocr.png" width="640">
+</p>
 
-![压缩视频](docs/readme/media.png)
+<p align="center">
+  <img alt="压缩视频" src="docs/readme/media.png" width="640">
+</p>
 
 ### 剪贴板和便签
 
 - **剪贴板历史。** 在本机保存复制过的文字、图片和文件，可以搜索、固定，再用快捷键贴回去。
 - **便签。** 自动保存的多标签笔记，可以预览 Markdown，放在浮动窗口或灵动岛里。
 
-![剪贴板历史](docs/readme/clipboard.png)
+<p align="center">
+  <img alt="剪贴板历史" src="docs/readme/clipboard.png" width="420">
+</p>
 
-![便签](docs/readme/scratchpad.png)
+<p align="center">
+  <img alt="便签" src="docs/readme/scratchpad.png" width="520">
+</p>
 
 ### 系统监视
 
 在菜单栏和面板里看 CPU、GPU、内存、网络、磁盘和电源，包括温度和历史曲线。也可以在占用持续偏高、磁盘空间不足或电量偏低时提醒你。菜单栏上的网络速度是本机网卡计数。
 
-![系统监视](docs/readme/monitor-panel.png)
+<p align="center">
+  <img alt="系统监视" src="docs/readme/monitor-panel.png" width="332">
+</p>
 
 ## 联网
 
